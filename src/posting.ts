@@ -114,10 +114,17 @@ export function applyReceipts(receipts: ReceiptRecord[], knownCompanies: string[
   return counts
 }
 
-export function applyWins(wins: DeskWin[], company: string, today: string) {
-  const name = ensureCompany(company)
+// Which company each Money Desk play's money belongs to. Junk and unwanted cars are a Power Source revenue
+// stream (Brandon, Nov 30); every other play goes to the default company (AI Solutions unless set otherwise).
+export const PLAY_COMPANY: Record<string, string> = {
+  'junk-car-sweep': 'Power Source Automotive', 'car-deal-hunter': 'Power Source Automotive', 'car-listing-sweep': 'Power Source Automotive',
+}
+export const companyForPlay = (play: string, fallback: string) => PLAY_COMPANY[play] || fallback
+
+export function applyWins(wins: DeskWin[], fallbackCompany: string, today: string) {
   const counts: Record<string, number> = {}
   for (const win of wins) {
+    const name = ensureCompany(canonical(companyForPlay(win.play, fallbackCompany), [...new Set([fallbackCompany, ...Object.values(PLAY_COMPANY)])]))
     const wanted = new Map(winEntries(win, name).map(e => [e.sourceRef, e]))
     for (const ref of [`${win.id}:in`, `${win.id}:out`]) { const r = syncEntry('moneydesk:win', ref, name, wanted.get(ref) || null, today); counts[r] = (counts[r] || 0) + 1 }
   }

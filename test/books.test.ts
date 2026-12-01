@@ -72,11 +72,22 @@ test('a receipt books its business share to its category and the rest to owner d
   assert.deepEqual(checks(), { ok: true, problems: [] })
 })
 
+test('junk and unwanted car wins are Power Source income; other plays go to the default company', () => {
+  applyWins([
+    { id: 'run_1', play: 'junk-car-sweep', summary: 'Junk Civic', moneyIn: 600, moneyOut: 300, finishedAt: '2026-11-30T16:00:00Z' },
+    { id: 'run_2', play: 'car-deal-hunter', summary: 'Unwanted Malibu', moneyIn: 2500, moneyOut: 1200, finishedAt: '2026-11-29T16:00:00Z' },
+    { id: 'run_3', play: 'house-wholesale', summary: 'Assignment fee', moneyIn: 5000, moneyOut: 0, finishedAt: '2026-11-28T16:00:00Z' },
+  ], 'AI Solutions', TODAY)
+  assert.equal(profitAndLoss('Power Source Automotive', '2026-11-01', '2026-11-30', 'cash').profitCents, 30000 + 130000)
+  assert.equal(profitAndLoss('AI Solutions', '2026-11-01', '2026-11-30', 'cash').profitCents, 500000)
+  assert.deepEqual(checks(), { ok: true, problems: [] })
+})
+
 test('Money Desk wins book flip sales and their cost', () => {
-  applyWins([{ id: 'run_7', play: 'junk-car-sweep', summary: 'Junk Civic', moneyIn: 600, moneyOut: 300, finishedAt: '2026-11-30T16:00:00Z' }], 'AI Solutions', TODAY)
+  applyWins([{ id: 'run_7', play: 'item-deal', summary: 'Mower flip', moneyIn: 600, moneyOut: 300, finishedAt: '2026-11-30T16:00:00Z' }], 'AI Solutions', TODAY)
   const pl = profitAndLoss('AI Solutions', '2026-11-01', '2026-11-30', 'cash')
   assert.deepEqual([pl.incomeCents, pl.expenseCents, pl.profitCents], [60000, 30000, 30000])
-  assert.deepEqual(applyWins([{ id: 'run_7', play: 'junk-car-sweep', summary: 'Junk Civic', moneyIn: 600, moneyOut: 300, finishedAt: '2026-11-30T16:00:00Z' }], 'AI Solutions', TODAY), { same: 2 })
+  assert.deepEqual(applyWins([{ id: 'run_7', play: 'item-deal', summary: 'Mower flip', moneyIn: 600, moneyOut: 300, finishedAt: '2026-11-30T16:00:00Z' }], 'AI Solutions', TODAY), { same: 2 })
 })
 
 test('a bank statement is matched to the books; what only one side has is listed', () => {
