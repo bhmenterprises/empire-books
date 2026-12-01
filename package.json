@@ -1,0 +1,11 @@
+{
+  "name": "empire-books",
+  "private": true,
+  "type": "module",
+  "description": "Balanced double-entry books for every company, built from the Revenue Engine, Receipts and the Money Desk, checked against bank statements. Cash and accrual reports.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --test --test-concurrency=1 test/*.test.ts"
+  }
+}

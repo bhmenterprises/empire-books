@@ -1,0 +1,42 @@
+[Unit]
+Description=Books (balanced books for every company)
+After=network-online.target funding-os.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=books
+Group=books
+EnvironmentFile=/etc/books/books.env
+WorkingDirectory=/srv/books/repo
+ExecStart=/usr/bin/node src/server.ts
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+MemoryMax=250M
+UMask=0077
+
+# Locked down: the service can only write its data folder, and only listens on 127.0.0.1.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/books
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

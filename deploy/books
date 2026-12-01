@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Everyday commands for the Books on this server. Run with sudo.
+#
+#   books status        running? which version? healthy? do the books balance?
+#   books logs [-f]     recent log (-f to follow)
+#   books restart
+#   books update        switch to the latest GitHub version (runs every 10 min by itself)
+set -euo pipefail
+
+APP_USER="books"
+BASE="/srv/books"
+DATA="/var/lib/books"
+ENV_FILE="/etc/books/books.env"
+BACKUP_DIR="/var/lib/funding-os/documents/books"
+
+die() { printf 'STOPPED: %s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" = "0" ] || die "Run with sudo."
+
+port() { sed -n "s/^BOOKS_PORT=['\"]\{0,1\}\([0-9]*\)['\"]\{0,1\}$/\1/p" "$ENV_FILE" | head -1; }
+healthy() {
+  local p; p="$(port)"
+  for _ in $(seq 1 20); do curl -fs -o /dev/null --max-time 3 "http://127.0.0.1:${p:-10300}/healthz" && return 0; sleep 1; done
+  return 1
+}
+as_app() { sudo -u "$APP_USER" -H env GIT_SSH_COMMAND="ssh -i $BASE/.ssh/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=$BASE/.ssh/known_hosts" "$@"; }
+
+# Once a day the books database is copied into Funding OS's documents folder, so the Funding OS
+# nightly encrypted backup (and the backup download) includes it.
+backup_copy() {
+  [ -d /var/lib/funding-os/documents ] || return 0
+  command -v sqlite3 >/dev/null || return 0
+  local today; today="$(date +%Y-%m-%d)"
+  [ -f "$BACKUP_DIR/.last" ] && [ "$(cat "$BACKUP_DIR/.last")" = "$today" ] && return 0
+  install -d -m 700 -o funding -g funding "$BACKUP_DIR"
+  [ -f "$DATA/books.sqlite" ] && sqlite3 "$DATA/books.sqlite" ".backup '$BACKUP_DIR/books.sqlite.tmp'" && mv "$BACKUP_DIR/books.sqlite.tmp" "$BACKUP_DIR/books.sqlite"
+  chown -R funding:funding "$BACKUP_DIR"; chmod -R go-rwx "$BACKUP_DIR"
+  printf '%s' "$today" > "$BACKUP_DIR/.last"
+}
+
+cmd_update() {
+  exec 9>/run/books-update.lock
+  flock -n 9 || { echo "An update is already running."; return 0; }
+  backup_copy || true
+  as_app git -C "$BASE/repo" fetch --quiet origin main
+  local current target
+  current="$(as_app git -C "$BASE/repo" rev-parse HEAD)"
+  target="$(as_app git -C "$BASE/repo" rev-parse origin/main)"
+  [ "$current" = "$target" ] && [ "${1:-}" != "--force" ] && return 0
+  [ -f "$DATA/failed-$target" ] && [ "${1:-}" != "--force" ] && return 0
+  as_app git -C "$BASE/repo" reset --quiet --hard "$target"
+  systemctl restart books 9>&-
+  if healthy; then
+    echo "Live: version ${target:0:7}"
+    if ! cmp -s "$BASE/repo/deploy/books" /usr/local/bin/books && bash -n "$BASE/repo/deploy/books"; then
+      install -m 755 "$BASE/repo/deploy/books" /usr/local/bin/books && echo "Updated the books command."
+    fi
+  else
+    touch "$DATA/failed-$target"
+    as_app git -C "$BASE/repo" reset --quiet --hard "$current"
+    systemctl restart books 9>&-
+    echo "Version ${target:0:7} did not start; went back to ${current:0:7}. See: sudo books logs"
+    return 1
+  fi
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  status)
+    systemctl is-active --quiet books && echo "Books: running" || echo "Books: NOT running (see: sudo books logs)"
+    echo "Version: $(as_app git -C "$BASE/repo" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    healthy && echo "Health: OK" || echo "Health: not responding"
+    command -v sqlite3 >/dev/null && [ -f "$DATA/books.sqlite" ] && sqlite3 "$DATA/books.sqlite" "select 'Entries: ' || count(*) from entries; select source || ': ' || note from sync_state" || true
+    for name in REVENUE_PROXY_SECRET RECEIPTS_PROXY_SECRET MONEY_DESK_KEY; do grep -q "^$name=" "$ENV_FILE" && echo "Linked: $name" || echo "Not linked: $name (install that app, then: sudo funding-os install-books)"; done ;;
+  logs) journalctl -u books --no-pager -n 200 "$@" ;;
+  restart) systemctl restart books; healthy && echo "Running." || echo "Not responding yet. See: sudo books logs" ;;
+  update) cmd_update "${1:-}" ;;
+  *) sed -n '2,8p' "$0"; exit 2 ;;
+esac
