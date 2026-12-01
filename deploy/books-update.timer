@@ -1,0 +1,10 @@
+[Unit]
+Description=Check GitHub for a new Books version every 10 minutes (and keep its nightly backup copy)
+
+[Timer]
+OnBootSec=6min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
